@@ -58,22 +58,47 @@ local function button(parent,value,x,y,w,h,callback,color)
     t.Parent=parent
     return t
 end
-local root=box(gui,0,0,1,1,rgb(127,166,109))
-root.Size=UDim2.fromScale(1,1)
-local gradient=Instance.new("UIGradient")
-gradient.Color=ColorSequence.new(rgb(149,186,147),rgb(206,214,147))
-gradient.Rotation=85
-gradient.Parent=root
-local header=box(root,0,0,1,66,dark)
-header.Size=UDim2.new(1,0,0,66)
-local title=text(header,"NOVA DUCK",0,1,1,30,20,gold)
-title.Size=UDim2.new(1,0,0,30)
-local portrait=box(header,8,6,50,50,clear,1)
-Sprites.add(portrait,"colonel")
-local wallet=text(header,"กำลังเปิดฐาน…",0,30,1,32,15,light)
-wallet.Size=UDim2.new(1,0,0,32)
-local viewport=box(root,0,0,1,1,rgb(105,149,84))
+-- The terrain extends under device insets. Interactive controls stay in the Roblox safe area.
+local worldGui=Instance.new("ScreenGui")
+worldGui.Name="NovaDuckMap"
+worldGui.ResetOnSpawn=false
+worldGui.DisplayOrder=0
+worldGui.ScreenInsets=Enum.ScreenInsets.None
+worldGui.ClipToDeviceSafeArea=false
+worldGui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+worldGui.Parent=gui.Parent
+gui.DisplayOrder=1
+local viewport=box(worldGui,0,0,1,1,rgb(121,161,96))
+viewport.Name="Map"
+viewport.Size=UDim2.fromScale(1,1)
 viewport.ClipsDescendants=true
+local gradient=Instance.new("UIGradient")
+gradient.Color=ColorSequence.new(rgb(217,236,187),rgb(166,209,157))
+gradient.Rotation=75
+gradient.Parent=viewport
+
+local root=box(gui,0,0,1,1,clear,1)
+root.Size=UDim2.fromScale(1,1)
+local cream=rgb(255,249,226)
+local ink=rgb(67,50,30)
+local orange=rgb(248,154,44)
+local function edge(widget,color,thickness)
+    local stroke=Instance.new("UIStroke")
+    stroke.Color=color
+    stroke.Thickness=thickness
+    stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+    stroke.Parent=widget
+end
+local counters={}
+for i=1,3 do
+    local c=text(root,"",0,0,1,26,13,ink)
+    c.Name="Counter"..i
+    c.BackgroundColor3=cream
+    c.BackgroundTransparency=.04
+    rounded(c,9)
+    edge(c,rgb(202,165,96),1.5)
+    counters[i]=c
+end
 local field=box(viewport,0,0,690,425,clear,1)
 field.AnchorPoint=Vector2.new(0.5,0.5)
 local fieldScale=Instance.new("UIScale")
@@ -114,56 +139,56 @@ for x=1,Rules.grid do
         table.insert(tileControls,{button=b,x=x,y=y})
     end
 end
-local hud=box(root,0,0,1,116,dark)
-hud.AnchorPoint=Vector2.new(0.5,1)
-hud.Position=UDim2.fromScale(0.5,1)
-local note=text(hud,"",6,2,1,28,14,light)
-note.Size=UDim2.new(1,-12,0,28)
+local note=text(root,"",0,0,1,38,15,light)
+note.Name="ContextHint"
 note.TextWrapped=true
-local row=box(hud,4,33,1,76,clear,1)
-row.Size=UDim2.new(1,-8,0,76)
-local rowLayout=Instance.new("UIGridLayout")
-rowLayout.FillDirection=Enum.FillDirection.Horizontal
-rowLayout.HorizontalAlignment=Enum.HorizontalAlignment.Center
-rowLayout.VerticalAlignment=Enum.VerticalAlignment.Center
-rowLayout.CellPadding=UDim2.fromOffset(4,4)
-rowLayout.Parent=row
+note.TextStrokeColor3=rgb(54,62,38)
+note.TextStrokeTransparency=.15
 local actions={}
 local function layout()
     local size=root.AbsoluteSize
     if size.X<1 or size.Y<1 then return end
-    local side=size.X>=520 and size.X>size.Y*1.35
-    local headerH=side and 44 or 56
-    header.Size=UDim2.new(1,0,0,headerH)
-    title.Position=UDim2.fromOffset(0,0)
-    title.Size=UDim2.new(1,0,0,headerH*.53)
-    wallet.Position=UDim2.fromOffset(0,headerH*.53)
-    wallet.Size=UDim2.new(1,0,0,headerH*.46)
-    title.TextSize=side and 16 or 18
-    wallet.TextSize=side and 12 or 14
-    portrait.Size=UDim2.fromOffset(headerH-6,headerH-6)
-    portrait.Position=UDim2.fromOffset(6,3)
-    portrait.Visible=size.X>=350
-    local panelW=side and math.clamp(math.floor(size.X*.33),175,275) or size.X
-    local columns=side and 1 or math.min(2,math.max(1,#actions))
-    local lines=math.ceil(#actions/columns)
-    local panelH=side and size.Y-headerH or (52+lines*46)
-    local mapW=side and size.X-panelW or size.X
-    local mapH=size.Y-headerH-(side and 0 or panelH)
-    hud.AnchorPoint=Vector2.zero
-    hud.Position=UDim2.fromOffset(side and mapW or 0,side and headerH or size.Y-panelH)
-    hud.Size=UDim2.fromOffset(panelW,panelH)
-    viewport.Position=UDim2.fromOffset(0,headerH)
-    viewport.Size=UDim2.fromOffset(mapW,math.max(1,mapH))
-    local noteH=side and math.clamp(math.floor(panelH*.30),44,84) or 48
-    note.Size=UDim2.new(1,-16,0,noteH)
-    note.Position=UDim2.fromOffset(8,1)
-    note.TextSize=side and 17 or 16
-    row.Position=UDim2.fromOffset(7,noteH+2)
-    row.Size=UDim2.new(1,-14,0,math.max(1,panelH-noteH-5))
-    rowLayout.FillDirectionMaxCells=columns
-    rowLayout.CellSize=UDim2.fromOffset(math.floor((panelW-14-(columns-1)*4)/columns),
-        math.max(20,math.min(48,math.floor((panelH-noteH-7-math.max(0,lines-1)*4)/math.max(1,lines)))))
+    local gap=6
+    local edgeGap=8
+    local counterMax=size.X-2*edgeGap-2*gap
+    local honeyWidth=math.min(132,math.floor(counterMax*.46))
+    local statWidth=math.min(91,math.floor((counterMax-honeyWidth)/2))
+    local x=edgeGap
+    for i,c in ipairs(counters) do
+        local width=i==1 and honeyWidth or statWidth
+        c.Position=UDim2.fromOffset(x,edgeGap)
+        c.Size=UDim2.fromOffset(width,26)
+        x=x+width+gap
+    end
+    note.Position=UDim2.fromOffset(edgeGap,38)
+    note.Size=UDim2.fromOffset(math.min(330,size.X-edgeGap*2),38)
+    note.TextXAlignment=Enum.TextXAlignment.Left
+    local rightWidth=0
+    local leftCount=0
+    for _,entry in ipairs(actions) do
+        if entry.right then rightWidth=math.min(132,math.floor(size.X*.32))
+        else leftCount=leftCount+1 end
+    end
+    local available=size.X-2*edgeGap-(rightWidth>0 and rightWidth+gap or 0)
+    local columns=math.max(1,math.min(leftCount,math.floor((available+gap)/84)))
+    local width=math.min(126,math.floor((available-gap*(columns-1))/columns))
+    local n=0
+    for _,entry in ipairs(actions) do
+        local b=entry.button
+        if entry.right then
+            b.Size=UDim2.fromOffset(rightWidth,52)
+            b.Position=UDim2.new(1,-edgeGap-rightWidth,1,-edgeGap-52)
+        else
+            local col=n%columns
+            local line=math.floor(n/columns)
+            b.Size=UDim2.fromOffset(width,44)
+            b.Position=UDim2.new(0,edgeGap+col*(width+gap),1,-edgeGap-44-line*(44+gap))
+            n=n+1
+        end
+    end
+    local map=viewport.AbsoluteSize
+    if map.X<1 or map.Y<1 then return end
+    
     -- Frame the buildings closely. When placing or touring, show every square.
     local left,right,top,bottom=43,647,42,410
     if state and not (placing or moving or preview) then
@@ -176,22 +201,30 @@ local function layout()
         end
         if raid then bottom=math.max(bottom,404) end
     end
-    local scale=math.max(.1,math.min((mapW-8)/(right-left),(mapH-6)/(bottom-top),2.3))
+    -- Keep targets between the corner controls while the grass fills the whole screen.
+    local reservedTop=40
+    local reservedBottom=math.max(56,math.ceil(leftCount/columns)*50+edgeGap)
+    local playableH=math.max(30,size.Y-reservedTop-reservedBottom)
+    local scale=math.max(.1,math.min((size.X-12)/(right-left),playableH/(bottom-top),2.6))
     fieldScale.Scale=scale
     field.AnchorPoint=Vector2.zero
-    field.Position=UDim2.fromOffset((mapW-(left+right)*scale)/2,(mapH-(top+bottom)*scale)/2)
+    local safe=root.AbsolutePosition-viewport.AbsolutePosition
+    field.Position=UDim2.fromOffset(safe.X+(size.X-(left+right)*scale)/2,
+        safe.Y+reservedTop+(playableH-(top+bottom)*scale)/2)
 end
 root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+root:GetPropertyChangedSignal("AbsolutePosition"):Connect(layout)
 local function clearActions()
-    for _,b in ipairs(actions) do b:Destroy() end
+    for _,entry in ipairs(actions) do entry.button:Destroy() end
     actions={}
 end
-local function action(label,fn,c)
-    local b=button(row,label,0,0,110,44,fn,c)
-    b.LayoutOrder=#actions+1
-    table.insert(actions,b)
+local function action(label,fn,color,right)
+    local b=button(root,label,0,0,110,44,fn,color or cream)
+    b.TextColor3=color==primary and light or ink
+    edge(b,color==orange and rgb(178,105,34) or rgb(202,165,96),2)
+    table.insert(actions,{button=b,right=right})
 end
-rowLayout.SortOrder=Enum.SortOrder.LayoutOrder
 local redraw
 local function choose(value)
     menu=false
@@ -219,9 +252,9 @@ local function renderActions()
         if lesson=="well" then
             action("สร้างบ่อน้ำผึ้งฟรี",function() remote:FireServer("guideWell") end,primary)
         else
-            action("ส่งกองเป็ดบุก",function() remote:FireServer("raid") end,primary)
+            action("ส่งกองเป็ดบุก",function() remote:FireServer("raid") end,orange,true)
         end
-        action("ข้ามการสอน",function() remote:FireServer("skipGuide") end)
+        action("ข้ามการสอน",function() remote:FireServer("skipGuide") end,nil,lesson=="well")
     elseif placing or moving then
         action("ยกเลิก",function() choose(nil) end)
     elseif selected then
@@ -243,8 +276,13 @@ local function renderActions()
         action("ชมฐาน Lv.9",function() preview=true choose(nil) end)
         action("กลับ",function() choose(nil) end)
     else
-        action("บุกฐานแมว",function() remote:FireServer("raid") end,primary)
-        action("สร้าง / ชมฐาน",function() menu=true redraw() end)
+        action("🔨 สร้าง",function() menu=true redraw() end)
+        action("🪖 กองทัพ",function()
+            for i,b in ipairs(state.buildings) do
+                if b.kind=="camp" then choose(i) return end
+            end
+        end)
+        action("⚔ บุก!",function() remote:FireServer("raid") end,orange,true)
     end
     layout()
 end
@@ -340,18 +378,19 @@ local function rebuild()
 end
 local function update()
     local b=state
-    wallet.Text=string.format("น้ำผึ้ง %d/%d   •   เพชร %d   •   เหรียญกล้าหาญ %d",
-        math.floor(b.honey),Rules.capacity(b),b.gems,b.medals)
-    title.Text=raid and "ฐานแมว  •  ชิงไข่ทองคำ" or ("NOVA DUCK   •   ฐานผู้พัน Lv."..b.buildings[1].level)
+    counters[1].Text=string.format("🍯 %d/%d",math.floor(b.honey),Rules.capacity(b))
+    counters[2].Text="💎 "..b.gems
+    counters[3].Text="🏅 "..b.medals
     if preview then
-        title.Text="ป้อมปราการผู้พันทองคำ   •   Lv.9"
-        note.Text="ตัวอย่างบ้านพิเศษและชุดกองเกียรติยศ"
+        note.Text="ฐานผู้พันทองคำ Lv.9"
         for i,item in ipairs(premiumLayout) do
             buildingViews[i].tag.Text=(showNames[item.kind] or Rules.names[item.kind])
         end
     elseif raid then
-        note.Text=string.format("กองเป็ดกำลังบุก ★ %d/5\nแตะอาคารเพื่อเปลี่ยนเป้า",raid.stars)
-        wallet.Text=string.format("พลังทัพ %d   •   เหลือ %d วินาที",raid.health,math.max(0,raid.ends-serverTime))
+        note.Text="แตะอาคารแมวเพื่อเปลี่ยนเป้า"
+        counters[1].Text="พลังทัพ "..raid.health
+        counters[2].Text=math.max(0,raid.ends-serverTime).." วิ"
+        counters[3].Text="★ "..raid.stars.."/5"
         for i,t in ipairs(raid.targets) do
             buildingViews[i].tag.Text=(t.kind=="hq" and "ฐานแมว" or Rules.names[t.kind]).." "..t.hp
             buildingViews[i].frame.Visible=t.hp>0
@@ -372,16 +411,17 @@ local function update()
             buildingViews[i].tag.Text=Rules.names[item.kind].." "..item.level
         end
         if resultMessage then note.Text=resultMessage
-        elseif Rules.lesson(b)=="well" then note.Text="1/2  เพิ่มน้ำผึ้งให้ฐาน\nแตะปุ่มสีเขียวเพื่อสร้างบ่อ"
-        elseif Rules.lesson(b)=="raid" then note.Text="2/2  ชิงไข่ทองคำคืนจากแมว\nกองเป็ดพร้อมแล้ว!"
+        elseif Rules.lesson(b)=="well" then note.Text="1/2  แตะสร้างบ่อน้ำผึ้งฟรีที่มุมซ้ายล่าง"
+        elseif Rules.lesson(b)=="raid" then note.Text="2/2  แตะส่งกองเป็ดบุกที่มุมขวาล่าง"
         elseif menu then note.Text="เลือกอาคารที่ต้องการสร้าง หรือชมตัวอย่างฐาน"
         elseif placing then note.Text="แตะเครื่องหมาย + เพื่อวาง"..Rules.names[placing]
         elseif moving then note.Text="แตะเครื่องหมาย + เพื่อย้ายอาคาร"
         elseif selected then note.Text=Rules.names[b.buildings[selected].kind].."  Lv."..b.buildings[selected].level
         elseif b.readyAt>serverTime then note.Text="กองสำรองพร้อมใน "..(b.readyAt-serverTime).." วินาที"
-        else note.Text="น้ำผึ้ง +"..Rules.rate(b).."/นาที   •   แตะอาคารเพื่ออัปหรือย้าย" end
+        else note.Text="" end
     end
     if not resultMessage and os.clock()<noticeUntil then note.Text=latestNotice end
+    note.Visible=note.Text~=""
 end
 redraw=function() rebuild() renderActions() update() end
 local signature=""
