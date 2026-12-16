@@ -18,6 +18,6 @@
 
 ## สร้างไฟล์ Studio จากต้นฉบับ
 
-ใช้ Python 3 กับ Pillow แล้วรัน `python tools/build.py` ที่รากรีโป ทดสอบกติกาด้วย `lua tests/rules.lua` หรือ `texlua tests/rules.lua` ไฟล์ place รวมภาพและสคริปต์ เปิดได้โดยไม่ต้องโหลดแพตช์มือถือ ภาพเดิมใช้ EditableImage เมื่ออุปกรณ์รองรับ และมีภาพความละเอียดต่ำสำรองในไฟล์เดียวกัน
+ใช้ Python 3 กับ Pillow แล้วรัน `python tools/build.py` ที่รากรีโป ทดสอบกติกาด้วย `lua tests/rules.lua` หรือ `texlua tests/rules.lua` ไฟล์ place โหลดภาพจาก Roblox ด้วย ImageLabel ใช้พื้นสนามที่วาดจาก paintGround ของเกมต้นฉบับ และใช้ภาพอาคารสีเต็มจาก art โดยรักษาขนาดหลังตัดขอบใส หากเปลี่ยนภาพ ให้รัน python tools/atlas.py อัปโหลด PNG ใหม่ แล้วตั้งรหัสพื้นผิวใน src/Sprites.lua ก่อนสร้าง place
 
 กราฟิกต้นฉบับจาก sunantongsan/nova-striker ใน features/duck-base/assets ที่ commit ec4ccd8f53bd2d231417c3c5b9132702b81f5955 บ้านพิเศษและชุดกองเกียรติยศสร้างแยกใน src/Premium.lua

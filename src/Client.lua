@@ -72,11 +72,10 @@ local viewport=box(worldGui,0,0,1,1,rgb(121,161,96))
 viewport.Name="Map"
 viewport.Size=UDim2.fromScale(1,1)
 viewport.ClipsDescendants=true
-local gradient=Instance.new("UIGradient")
-gradient.Color=ColorSequence.new(rgb(217,236,187),rgb(166,209,157))
-gradient.Rotation=75
-gradient.Parent=viewport
-
+local ground=box(viewport,0,0,1024,512,clear,1)
+ground.Name="OriginalTerrain"
+ground.AnchorPoint=Vector2.new(.5,.5)
+Sprites.add(ground,"terrain")
 local root=box(gui,0,0,1,1,clear,1)
 root.Size=UDim2.fromScale(1,1)
 local cream=rgb(255,249,226)
@@ -141,7 +140,6 @@ for x=1,Rules.grid do
     for y=1,Rules.grid do
         local px,py=iso(x,y)
         local f=box(field,px-51,py+12,102,58,clear,1)
-        Sprites.add(f,"tile")
         local b=button(f,"",25,11,52,33,function() tileClick(x,y) end)
         b.BackgroundTransparency=1
         b.ZIndex=2
@@ -229,8 +227,13 @@ local function layout()
     fieldScale.Scale=scale
     field.AnchorPoint=Vector2.zero
     local safe=root.AbsolutePosition-viewport.AbsolutePosition
-    field.Position=UDim2.fromOffset(safe.X+(size.X-(left+right)*scale)/2,
-        safe.Y+reservedTop+(playableH-(top+bottom)*scale)/2)
+    local fieldX=safe.X+(size.X-(left+right)*scale)/2
+    local fieldY=safe.Y+reservedTop+(playableH-(top+bottom)*scale)/2
+    field.Position=UDim2.fromOffset(fieldX,fieldY)
+    local cx,cy=fieldX+345*scale,fieldY+230*scale
+    local w=math.max(820*scale,2*cx,2*(map.X-cx),4*cy,4*(map.Y-cy))
+    ground.Position=UDim2.fromOffset(cx,cy)
+    ground.Size=UDim2.fromOffset(math.ceil(w),math.ceil(w/2))
 end
 root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
@@ -269,6 +272,9 @@ local function renderActions()
     elseif preview then
         action("กลับฐานของฉัน",function() preview=false choose(nil) end)
     elseif raid then
+        if raid.waiting then
+            action("ปล่อยกองเป็ด",function() remote:FireServer("deploy",Rules.grid,3) end,orange,true,true)
+        end
         action("ถอนกองทัพ",function() remote:FireServer("retreat") end)
     elseif lesson then
         if lesson=="tower" then
@@ -461,7 +467,7 @@ local function update()
             buildingViews[i].tag.Text=(showNames[item.kind] or Rules.names[item.kind])
         end
     elseif raid then
-        note.Text=raid.waiting and "แตะลูกศรบนหญ้ารอบฐานแมว เพื่อปล่อยกองเป็ด" or "แตะอาคารแมวเพื่อเปลี่ยนเป้า"
+        note.Text=raid.waiting and "แตะ ปล่อยกองเป็ด หรือเลือกลูกศรรอบฐานแมว" or "แตะอาคารแมวเพื่อเปลี่ยนเป้า"
         counters[1].Text="พลังทัพ "..raid.health
         counters[2].Text=raid.waiting and "รอปล่อยเป็ด" or math.max(0,raid.ends-serverTime).." วิ"
         counters[3].Text="★ "..raid.stars.."/5"
@@ -504,7 +510,22 @@ local function update()
     if not resultMessage and os.clock()<noticeUntil then note.Text=latestNotice end
     note.Visible=note.Text~=""
 end
-redraw=function() rebuild() renderActions() update() end
+local sceneKey
+redraw=function()
+    local keys={tostring(preview),tostring(raid~=false and raid~=nil),tostring(raid and raid.waiting),
+        tostring(raid and raid.ducks),tostring(selected),tostring(placing),tostring(moving),
+        tostring(siteX),tostring(siteY),tostring(Rules.lesson(state)=="demo")}
+    for _,b in ipairs(raid and raid.targets or state.buildings) do
+        table.insert(keys,string.format("%s/%d/%d",b.kind,b.x,b.y))
+    end
+    local key=table.concat(keys,",")
+    if key~=sceneKey then
+        sceneKey=key
+        rebuild()
+    end
+    renderActions()
+    update()
+end
 local signature=""
 remote.OnClientEvent:Connect(function(base,battle,message,now)
     local switched=(not not raid)~=(not not battle)
