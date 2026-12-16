@@ -67,7 +67,7 @@ function Rules.wellSite(s)
     end
 end
 function Rules.lesson(s)
-    if s.guideDone or s.firstWin or s.medals>0 or s.buildings[1].level>1 then return end
+    if s.guideDone or s.firstWin or s.medals>0 or s.buildings[1].level>1 then return nil end
     return Rules.count(s,"pump")==1 and "well" or "raid"
 end
 function Rules.build(s,kind,x,y)
