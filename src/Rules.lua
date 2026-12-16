@@ -56,6 +56,20 @@ function Rules.buildPrice(s,kind)
     if kind=="pump" and Rules.count(s,"pump")==1 then return 0 end
     return ({pump=600,tank=450,tower=500})[kind]
 end
+-- Reserve no coordinates in the save. Pick a valid free square from the current base.
+function Rules.wellSite(s)
+    if Rules.count(s,"pump")~=1 then return end
+    if Rules.site(s,4,4) then return 4,4 end
+    for y=1,Rules.grid do
+        for x=1,Rules.grid do
+            if Rules.site(s,x,y) then return x,y end
+        end
+    end
+end
+function Rules.lesson(s)
+    if s.guideDone or s.firstWin or s.medals>0 or s.buildings[1].level>1 then return end
+    return Rules.count(s,"pump")==1 and "well" or "raid"
+end
 function Rules.build(s,kind,x,y)
     local price=Rules.buildPrice(s,kind)
     if not price or Rules.count(s,kind)>=Rules.limit(s,kind) then return false,"สร้างครบตามระดับฐานแล้ว" end
@@ -106,7 +120,7 @@ function Rules.start(s,now)
     for _,v in ipairs({{"hq",3,3,60},{"tower",2,2,40},{"tower",4,2,40},{"tank",2,4,30},{"camp",4,4,30}}) do
         table.insert(targets,{kind=v[1],x=v[2],y=v[3],hp=v[4],max=v[4]})
     end
-    return {ends=now+45,targets=targets,target=0,ticks=0,health=105+15*s.troopLevel,
+    return {ends=now+45,targets=targets,target=2,ticks=0,health=105+15*s.troopLevel,
         attack=8+2*s.troopLevel,stars=0}
 end
 function Rules.focus(r,i)

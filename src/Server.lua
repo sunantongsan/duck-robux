@@ -96,6 +96,11 @@ remote.OnServerEvent:Connect(function(p,action,a,b,c)
     elseif s.raid then
         if action=="focus" and index(a) then Rules.focus(s.raid,a) end
         if action=="retreat" then s.raid.ends=now end
+    elseif action=="guideWell" and Rules.lesson(s.base)=="well" then
+        local x,y=Rules.wellSite(s.base)
+        if x then ok,message=Rules.build(s.base,"pump",x,y) end
+    elseif action=="skipGuide" then
+        s.base.guideDone=true
     elseif action=="build" and type(a)=="string" then
         ok,message=Rules.build(s.base,a,b,c)
     elseif action=="move" and index(a) then
@@ -119,6 +124,7 @@ task.spawn(function()
             if s.raid and Rules.step(s.raid,now) then
                 local stars=s.raid.stars
                 local gems=Rules.finish(s.base,s.raid)
+                if stars>0 then s.base.guideDone=true end
                 message=string.format("จบศึก  ★ %d/5   •   +%d เพชร",stars,gems)
                 s.raid=nil
             end

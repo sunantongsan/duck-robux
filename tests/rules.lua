@@ -35,3 +35,23 @@ assert(R.focus(partial,1))
 for t=1,5 do R.step(partial,10120+t) end
 assert(partial.stars==2)
 print("PASS: placement, production, caps, camp gating, free squad, focus, timeout, five-star raid, reward, troop upgrade")
+
+-- A returning beginner can finish both steps without picking a tile or an enemy.
+local starter=R.new(0)
+assert(R.lesson(starter)=="well")
+assert(R.move(starter,2,4,4))
+local x,y=R.wellSite(starter)
+assert(R.site(starter,x,y))
+assert(R.build(starter,"pump",x,y) and starter.honey==1500)
+assert(R.wellSite(starter)==nil and R.lesson(starter)=="raid")
+local training=assert(R.start(starter,1))
+for now=2,45 do if R.step(training,now) then break end end
+assert(training.stars==5 and R.finish(starter,training)==25)
+assert(R.lesson(starter)==nil)
+local existing=R.new(0)
+existing.medals=2
+assert(R.lesson(existing)==nil)
+existing.medals=0
+existing.guideDone=true
+assert(R.lesson(existing)==nil)
+print("PASS: guided well placement, existing saves, automatic first raid and reward")
