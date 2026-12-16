@@ -1,0 +1,40 @@
+name: Publish Nova Duck to Roblox
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: nova-duck-roblox-publish
+jobs:
+  publish:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate place and publish Nova Duck
+        env:
+          ROBLOX_KEY: ${{ secrets.NOVA_DUCK_ROBLOX_PUBLISH_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$ROBLOX_KEY"
+          file=Nova-Duck-Roblox.rbxlx
+          python3 -c 'import sys, xml.etree.ElementTree as ET; root = ET.parse(sys.argv[1]).getroot(); assert root.tag == "roblox" and root.findall(".//Item[@class=\"Script\"]") and root.findall(".//Item[@class=\"LocalScript\"]")' "$file"
+          place=82985976664068
+          api=https://apis.roblox.com/assets/v1
+          request=$(jq -nc --argjson id "$place" '{assetId:$id,assetType:"Place",published:true}')
+          operation=$(curl --silent --show-error --fail-with-body --request PATCH \
+            --header "x-api-key: $ROBLOX_KEY" --form-string "request=$request" \
+            --form "fileContent=@$file;type=application/xml" "$api/assets/$place" | jq -er '.path')
+          [[ "$operation" =~ ^operations/[A-Za-z0-9_-]+$ ]]
+          for i in {1..80}; do
+            result=$(curl --silent --show-error --fail --retry 2 --header "x-api-key: $ROBLOX_KEY" "$api/$operation")
+            if jq -e '.done' <<<"$result" >/dev/null; then
+              jq -e --arg asset "assets/$place" 'if .error then error(.error.message) else .response | select(.path == $asset and .isPublished == true) | .revisionId end' <<<"$result"
+              exit 0
+            fi
+            sleep 4
+          done
+          exit 1
