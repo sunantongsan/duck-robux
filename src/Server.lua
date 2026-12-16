@@ -13,8 +13,8 @@ if not RunService:IsStudio() and game.GameId~=0 then
 end
 Players.CharacterAutoLoads=false
 local serverId=HttpService:GenerateGUID(false)
-local function send(p,s,message)
-    if p.Parent==Players then remote:FireClient(p,s.base,s.raid or false,message or "",os.time()) end
+local function send(p,s,message,ack)
+    if p.Parent==Players then remote:FireClient(p,s.base,s.raid or false,message or "",os.time(),ack) end
 end
 local function persist(p,s,release)
     if not store then return true end
@@ -51,7 +51,7 @@ local function open(p)
         base=envelope.base
     end
     Rules.collect(base,now)
-    local s={base=base,lastSave=now,lastCommand=0}
+    local s={base=base,lastSave=now,lastCommand=os.clock(),commandBudget=5}
     loading[p]=nil
     if p.Parent~=Players then persist(p,s,true) return end
     sessions[p]=s
@@ -82,16 +82,26 @@ end)
 local function index(i)
     return type(i)=="number" and i>=1 and i<=100 and i%1==0
 end
-remote.OnServerEvent:Connect(function(p,action,a,b,c)
+remote.OnServerEvent:Connect(function(p,action,a,b,c,ack)
     local s=sessions[p]
     if not s or s.closing or type(action)~="string" then return end
-    if os.clock()-s.lastCommand<0.12 then return end
-    s.lastCommand=os.clock()
+    local clock=os.clock()
+    s.commandBudget=math.min(5,s.commandBudget+(clock-s.lastCommand)*8)
+    s.lastCommand=clock
+    if type(ack)~="number" then ack=nil end
+    if s.commandBudget<1 then
+        if clock>=(s.nextBusyNotice or 0) then
+            s.nextBusyNotice=clock+.3
+            send(p,s,"แตะเร็วเกินไป ลองอีกครั้ง",ack)
+        end
+        return
+    end
+    s.commandBudget=s.commandBudget-1
     local now=os.time()
     Rules.collect(s.base,now)
     local ok,message
     if action=="sync" then
-        send(p,s)
+        send(p,s,nil,ack)
         return
     elseif s.raid then
         if action=="focus" and index(a) then Rules.focus(s.raid,a) end
@@ -116,7 +126,7 @@ remote.OnServerEvent:Connect(function(p,action,a,b,c)
     elseif action=="raid" then
         s.raid,message=Rules.start(s.base,now)
     end
-    send(p,s,message)
+    send(p,s,message,ack)
 end)
 task.spawn(function()
     while true do
@@ -132,7 +142,10 @@ task.spawn(function()
                 message=string.format("จบศึก  ★ %d/5   •   +%d เพชร",stars,gems)
                 s.raid=nil
             end
-            send(p,s,message)
+            if s.raid or message~="" or now<=s.base.readyAt+1 or now>=(s.nextHomeSync or 0) then
+                send(p,s,message)
+                s.nextHomeSync=now+5
+            end
             if store and not s.writing and now-s.lastSave>=35 and now>=(s.retryAt or 0) then
                 s.retryAt=now+8
                 task.spawn(function()
