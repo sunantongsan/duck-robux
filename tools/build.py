@@ -22,6 +22,8 @@ def main():
     shared,_=instance(root,"ReplicatedStorage","ReplicatedStorage")
     instance(shared,"RemoteEvent","DuckCommand")
     code=lambda name:(ROOT/"src"/(name+".lua")).read_text()
+    for name in ("Catalog","Battle"):
+        script(shared,"ModuleScript",name,code(name))
     script(shared,"ModuleScript","Rules",code("Rules"))
     regions=json.loads((ART/"regions.json").read_text())
     entries=[f"{key}={{{','.join(map(str, rect))}}}" for key, rect in regions.items()]
