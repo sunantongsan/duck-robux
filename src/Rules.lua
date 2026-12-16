@@ -12,7 +12,7 @@ end
 function Rules.new(now)
     return {version=1,honey=1500,gems=0,medals=0,troopLevel=1,firstWin=false,readyAt=0,
         lastTick=now,buildings={building("hq",3,3),building("camp",5,3),building("tank",2,4),
-        building("pump",2,2),building("tower",4,2)}}
+        building("pump",2,2)}}
 end
 function Rules.count(s,kind)
     local count=0
@@ -56,22 +56,40 @@ function Rules.buildPrice(s,kind)
     if kind=="pump" and Rules.count(s,"pump")==1 then return 0 end
     return ({pump=600,tank=450,tower=500})[kind]
 end
--- Reserve no coordinates in the save. Pick a valid free square from the current base.
-function Rules.wellSite(s)
-    if Rules.count(s,"pump")~=1 then return end
-    if Rules.site(s,4,4) then return 4,4 end
+-- Older bases already own a slingshot. Teach with that tower and keep the layout.
+function Rules.lesson(s)
+    if not s.guideReplay and (s.guideDone or s.firstWin or s.medals>0 or s.buildings[1].level>1) then return nil end
+    if Rules.count(s,"tower")==0 then return "tower" end
+    if not s.guideDemoSeen then return "demo" end
+    return (s.guideDucks or 0)>0 and "raid" or "train"
+end
+function Rules.guideSite(s)
+    if Rules.site(s,4,2) then return 4,2 end
     for y=1,Rules.grid do
         for x=1,Rules.grid do
             if Rules.site(s,x,y) then return x,y end
         end
     end
 end
-function Rules.lesson(s)
-    if s.guideDone or s.firstWin or s.medals>0 or s.buildings[1].level>1 then return nil end
-    return Rules.count(s,"pump")==1 and "well" or "raid"
+function Rules.endGuide(s)
+    s.guideDone=true
+    s.guideReplay=nil
+    s.guideDucks=nil
+end
+function Rules.replayGuide(s)
+    s.guideReplay=true
+    s.guideDemoSeen=nil
+    s.guideDucks=nil
+end
+function Rules.recruit(s)
+    local lesson=Rules.lesson(s)
+    if lesson~="train" and lesson~="raid" then return false end
+    s.guideDucks=math.min(4,(s.guideDucks or 0)+1)
+    return true
 end
 function Rules.build(s,kind,x,y)
     local price=Rules.buildPrice(s,kind)
+    if kind=="tower" and Rules.lesson(s)=="tower" then price=0 end
     if not price or Rules.count(s,kind)>=Rules.limit(s,kind) then return false,"สร้างครบตามระดับฐานแล้ว" end
     if not Rules.site(s,x,y) then return false,"เลือกช่องว่างในฐาน" end
     if s.honey<price then return false,"น้ำผึ้งไม่พอ" end
@@ -120,14 +138,26 @@ function Rules.start(s,now)
     for _,v in ipairs({{"hq",3,3,60},{"tower",2,2,40},{"tower",4,2,40},{"tank",2,4,30},{"camp",4,4,30}}) do
         table.insert(targets,{kind=v[1],x=v[2],y=v[3],hp=v[4],max=v[4]})
     end
-    return {ends=now+45,targets=targets,target=2,ticks=0,health=105+15*s.troopLevel,
-        attack=8+2*s.troopLevel,stars=0}
+    local guided=Rules.lesson(s)=="raid"
+    local ducks=guided and s.guideDucks or 4
+    return {waiting=guided,ducks=ducks,ends=now+45,targets=targets,target=2,ticks=0,health=105+15*s.troopLevel,
+        attack=8+2*s.troopLevel+(guided and (ducks-1)*2 or 0),stars=0}
+end
+function Rules.deploy(r,x,y,now)
+    if not r.waiting or type(x)~="number" or type(y)~="number" or x%1~=0 or y%1~=0
+        or x<1 or y<1 or x>Rules.grid or y>Rules.grid then return false end
+    if x~=1 and y~=1 and x~=Rules.grid and y~=Rules.grid then return false end
+    r.waiting=false
+    r.spawnX,r.spawnY=x,y
+    r.ends=now+45
+    return true
 end
 function Rules.focus(r,i)
-    if r.targets[i] and r.targets[i].hp>0 then r.target=i return true end
+    if not r.waiting and r.targets[i] and r.targets[i].hp>0 then r.target=i return true end
     return false
 end
 function Rules.step(r,now)
+    if r.waiting then return false end
     if now>=r.ends then return true end
     if r.target==0 then return false end
     local b=r.targets[r.target]

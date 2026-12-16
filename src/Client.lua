@@ -115,6 +115,9 @@ for _,item in ipairs({
 }) do table.insert(premiumLayout,{kind=item[1],x=item[2],y=item[3],level=9}) end
 local selected,placing,moving=nil,nil,false
 local menu=false
+local armyOpen=false
+local siteX,siteY
+local redraw
 local resultMessage
 local primary=rgb(31,109,75)
 local latestNotice,noticeUntil="",0
@@ -124,7 +127,13 @@ scene.ZIndex=2
 local buildingViews={}
 local troops={}
 local function tileClick(x,y)
+    if raid and raid.waiting then remote:FireServer("deploy",x,y) return end
     if raid or preview then return end
+    if placing=="tower" and Rules.lesson(state)=="tower" then
+        siteX,siteY=x,y
+        redraw()
+        return
+    end
     if placing then remote:FireServer("build",placing,x,y)
     elseif moving then remote:FireServer("move",selected,x,y) end
 end
@@ -144,6 +153,16 @@ note.Name="ContextHint"
 note.TextWrapped=true
 note.TextStrokeColor3=rgb(54,62,38)
 note.TextStrokeTransparency=.15
+local guideFace=box(root,8,38,34,36,cream)
+rounded(guideFace,9)
+Sprites.add(guideFace,"colonel")
+guideFace.Visible=false
+local function pointAt(target)
+    local hand=text(target,"👇",0,-23,30,24,20,gold)
+    hand.Name="GuideHand"
+    hand.Position=UDim2.new(.5,-15,0,-23)
+    hand.ZIndex=9
+end
 local actions={}
 local function layout()
     local size=root.AbsoluteSize
@@ -160,8 +179,9 @@ local function layout()
         c.Size=UDim2.fromOffset(width,26)
         x=x+width+gap
     end
-    note.Position=UDim2.fromOffset(edgeGap,38)
-    note.Size=UDim2.fromOffset(math.min(330,size.X-edgeGap*2),38)
+    local hintX=state and Rules.lesson(state) and 48 or edgeGap
+    note.Position=UDim2.fromOffset(hintX,36)
+    note.Size=UDim2.fromOffset(math.min(330,size.X-hintX-edgeGap),42)
     note.TextXAlignment=Enum.TextXAlignment.Left
     local rightWidth=0
     local leftCount=0
@@ -202,7 +222,7 @@ local function layout()
         if raid then bottom=math.max(bottom,404) end
     end
     -- Keep targets between the corner controls while the grass fills the whole screen.
-    local reservedTop=40
+    local reservedTop=state and Rules.lesson(state) and 74 or 40
     local reservedBottom=math.max(56,math.ceil(leftCount/columns)*50+edgeGap)
     local playableH=math.max(30,size.Y-reservedTop-reservedBottom)
     local scale=math.max(.1,math.min((size.X-12)/(right-left),playableH/(bottom-top),2.6))
@@ -219,15 +239,17 @@ local function clearActions()
     for _,entry in ipairs(actions) do entry.button:Destroy() end
     actions={}
 end
-local function action(label,fn,color,right)
+local function action(label,fn,color,right,point)
     local b=button(root,label,0,0,110,44,fn,color or cream)
     b.TextColor3=color==primary and light or ink
     edge(b,color==orange and rgb(178,105,34) or rgb(202,165,96),2)
+    if point then pointAt(b) end
     table.insert(actions,{button=b,right=right})
 end
-local redraw
 local function choose(value)
     menu=false
+    armyOpen=false
+    siteX,siteY=nil,nil
     selected=value
     placing=nil
     moving=false
@@ -249,12 +271,36 @@ local function renderActions()
     elseif raid then
         action("ถอนกองทัพ",function() remote:FireServer("retreat") end)
     elseif lesson then
-        if lesson=="well" then
-            action("สร้างบ่อน้ำผึ้งฟรี",function() remote:FireServer("guideWell") end,primary)
+        if lesson=="tower" then
+            if placing then
+                action("✓ วางป้อม",function() remote:FireServer("build","tower",siteX,siteY) end,primary,false,true)
+            elseif menu then
+                action("หนังสติ๊กยักษ์ ฟรี",function()
+                    siteX,siteY=Rules.guideSite(state)
+                    pickSite("tower")
+                end,primary,false,true)
+            else
+                action("🔨 สร้าง",function() menu=true redraw() end,nil,false,true)
+            end
+        elseif lesson=="demo" then
+            action("ไปฝึกทหาร",function() remote:FireServer("guideDemo") end,primary,false,true)
+        elseif not armyOpen then
+            action("🪖 กองทัพ",function() armyOpen=true redraw() end,nil,false,true)
+            if lesson=="raid" then
+                action("⚔ บุก!",function() remote:FireServer("raid") end,orange,true,true)
+            end
         else
-            action("ส่งกองเป็ดบุก",function() remote:FireServer("raid") end,orange,true)
+            if (state.guideDucks or 0)<4 then
+                action("ฝึกเป็ดส้อม",function() remote:FireServer("guideTrain") end,primary,false,lesson=="train")
+            end
+            if lesson=="raid" then
+                action("พาเป็ดไปบุก",function() remote:FireServer("raid") end,orange,true,true)
+            end
         end
-        action("ข้ามการสอน",function() remote:FireServer("skipGuide") end,nil,lesson=="well")
+        action("ข้ามการสอน",function()
+            menu=false armyOpen=false placing=nil siteX=nil siteY=nil
+            remote:FireServer("skipGuide")
+        end)
     elseif placing or moving then
         action("ยกเลิก",function() choose(nil) end)
     elseif selected then
@@ -273,6 +319,7 @@ local function renderActions()
                 action(Rules.names[kind].." "..(price==0 and "ฟรี" or price.." น้ำผึ้ง"),function() menu=false pickSite(kind) end)
             end
         end
+        action("สอนเล่นอีกครั้ง",function() menu=false remote:FireServer("replayGuide") end)
         action("ชมฐาน Lv.9",function() preview=true choose(nil) end)
         action("กลับ",function() choose(nil) end)
     else
@@ -351,15 +398,38 @@ local function rebuild()
         end)
         hit.BackgroundTransparency=1
         hit.ZIndex=4
-        hit.Interactable=not (placing or moving or preview)
+        hit.Interactable=not (placing or moving or preview or (raid and raid.waiting))
         buildingViews[i]={frame=f,tag=tag,hp=hp}
+    end
+    if placing=="tower" and siteX then
+        local px,py=iso(siteX,siteY)
+        local ghost=spriteAt("tower",px-43,py-43,86,86,32)
+        local outline=box(ghost,0,0,86,86,clear,1)
+        edge(outline,primary,3)
+    end
+    if not raid and not preview and Rules.lesson(state)=="demo" then
+        for _,b in ipairs(state.buildings) do
+            if b.kind=="tower" then
+                local x,y=iso(b.x,b.y)
+                local cat=text(scene,"🐱",x+18,y-22,44,44,27,light)
+                cat.ZIndex=35
+                local shot=box(scene,x-4,y-9,9,9,ink)
+                rounded(shot,5)
+                shot.ZIndex=36
+                TweenService:Create(shot,TweenInfo.new(.7,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,-1,false,.3),
+                    {Position=UDim2.fromOffset(x+36,y-3)}):Play()
+                break
+            end
+        end
     end
     if preview then
         local px,py=iso(3,3)
         spriteAt("uniform",px+17,py+12,52,60,32)
     elseif raid then
-        for j=1,4 do
-            troops[j]=spriteAt("duck",220+j*25,359,38,44,35)
+        for j=1,(raid.waiting and 0 or raid.ducks or 4) do
+            local x,y=220+j*25,359
+            if raid.spawnX then x,y=iso(raid.spawnX,raid.spawnY) end
+            troops[j]=spriteAt("duck",x,y,38,44,35)
         end
     else
         local b=state.buildings[1]
@@ -369,8 +439,10 @@ local function rebuild()
     for _,tile in ipairs(tileControls) do
         local b=tile.button
         local available=(placing or moving) and Rules.site(state,tile.x,tile.y,moving and selected or nil)
-        b.Visible=available==true
-        b.Text="+"
+        local landing=raid and raid.waiting and (tile.x==1 or tile.y==1 or tile.x==Rules.grid or tile.y==Rules.grid)
+        b.Visible=available==true or landing==true
+        b.Text=landing and "↓" or "+"
+        if landing and tile.x==Rules.grid and tile.y==3 then b.Text="👇" end
         b.TextColor3=light
         b.BackgroundTransparency=.16
         b.BackgroundColor3=primary
@@ -381,15 +453,17 @@ local function update()
     counters[1].Text=string.format("🍯 %d/%d",math.floor(b.honey),Rules.capacity(b))
     counters[2].Text="💎 "..b.gems
     counters[3].Text="🏅 "..b.medals
+    local lesson=Rules.lesson(b)
+    guideFace.Visible=lesson~=nil and not resultMessage and (not raid or raid.waiting)
     if preview then
         note.Text="ฐานผู้พันทองคำ Lv.9"
         for i,item in ipairs(premiumLayout) do
             buildingViews[i].tag.Text=(showNames[item.kind] or Rules.names[item.kind])
         end
     elseif raid then
-        note.Text="แตะอาคารแมวเพื่อเปลี่ยนเป้า"
+        note.Text=raid.waiting and "แตะลูกศรบนหญ้ารอบฐานแมว เพื่อปล่อยกองเป็ด" or "แตะอาคารแมวเพื่อเปลี่ยนเป้า"
         counters[1].Text="พลังทัพ "..raid.health
-        counters[2].Text=math.max(0,raid.ends-serverTime).." วิ"
+        counters[2].Text=raid.waiting and "รอปล่อยเป็ด" or math.max(0,raid.ends-serverTime).." วิ"
         counters[3].Text="★ "..raid.stars.."/5"
         for i,t in ipairs(raid.targets) do
             buildingViews[i].tag.Text=(t.kind=="hq" and "ฐานแมว" or Rules.names[t.kind]).." "..t.hp
@@ -411,8 +485,15 @@ local function update()
             buildingViews[i].tag.Text=Rules.names[item.kind].." "..item.level
         end
         if resultMessage then note.Text=resultMessage
-        elseif Rules.lesson(b)=="well" then note.Text="1/2  แตะสร้างบ่อน้ำผึ้งฟรีที่มุมซ้ายล่าง"
-        elseif Rules.lesson(b)=="raid" then note.Text="2/2  แตะส่งกองเป็ดบุกที่มุมขวาล่าง"
+        elseif lesson=="tower" then
+            if placing then note.Text="แตะ + เพื่อเลือกช่อง แล้วกด ✓ วางป้อม"
+            elseif menu then note.Text="เลือกหนังสติ๊กยักษ์ ป้อมแรกสร้างฟรี"
+            else note.Text="แตะ 🔨 สร้าง เพื่อวางป้อมป้องกันฐาน" end
+        elseif lesson=="demo" then note.Text="ดูหนังสติ๊กยิงแมว! ต่อไปลองฝึกกองเป็ด"
+        elseif lesson=="train" then
+            note.Text=armyOpen and "แตะฝึกเป็ดส้อม เพื่อเพิ่มทหารตัวแรก" or "แตะ 🪖 กองทัพ เพื่อฝึกเป็ดส้อม"
+        elseif lesson=="raid" then
+            note.Text=string.format("เป็ดพร้อม %d/4 ตัว • ฝึกเพิ่มได้ หรือแตะบุก!",b.guideDucks or 0)
         elseif menu then note.Text="เลือกอาคารที่ต้องการสร้าง หรือชมตัวอย่างฐาน"
         elseif placing then note.Text="แตะเครื่องหมาย + เพื่อวาง"..Rules.names[placing]
         elseif moving then note.Text="แตะเครื่องหมาย + เพื่อย้ายอาคาร"
@@ -436,12 +517,12 @@ remote.OnClientEvent:Connect(function(base,battle,message,now)
             moved=moved or old.x~=new.x or old.y~=new.y
         end
     end
-    if switched or moved then selected=nil placing=nil moving=false menu=false end
+    if switched or moved then selected=nil placing=nil moving=false menu=false armyOpen=false siteX=nil siteY=nil end
     if raid and not battle and message~="" then resultMessage=message end
     state,raid,serverTime=base,battle,now
     if message~="" then latestNotice=message noticeUntil=os.clock()+4
     elseif switched then noticeUntil=0 end
-    local keys={tostring(battle~=false),tostring(#base.buildings),tostring(base.troopLevel),tostring(Rules.lesson(base))}
+    local keys={tostring(battle~=false),tostring(#base.buildings),tostring(base.troopLevel),tostring(Rules.lesson(base)),tostring(base.guideDucks),tostring(battle and battle.waiting)}
     for _,b in ipairs(base.buildings) do table.insert(keys,string.format("%s/%d/%d/%d",b.kind,b.x,b.y,b.level)) end
     local key=table.concat(keys,",")
     if key~=signature then signature=key redraw() else update() end

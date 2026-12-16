@@ -36,22 +36,37 @@ for t=1,5 do R.step(partial,10120+t) end
 assert(partial.stars==2)
 print("PASS: placement, production, caps, camp gating, free squad, focus, timeout, five-star raid, reward, troop upgrade")
 
--- A returning beginner can finish both steps without picking a tile or an enemy.
-local starter=R.new(0)
-assert(R.lesson(starter)=="well")
-assert(R.move(starter,2,4,4))
-local x,y=R.wellSite(starter)
-assert(R.site(starter,x,y))
-assert(R.build(starter,"pump",x,y) and starter.honey==1500)
-assert(R.wellSite(starter)==nil and R.lesson(starter)=="raid")
-local training=assert(R.start(starter,1))
-for now=2,45 do if R.step(training,now) then break end end
-assert(training.stars==5 and R.finish(starter,training)==25)
-assert(R.lesson(starter)==nil)
-local existing=R.new(0)
-existing.medals=2
-assert(R.lesson(existing)==nil)
-existing.medals=0
-existing.guideDone=true
-assert(R.lesson(existing)==nil)
-print("PASS: guided well placement, existing saves, automatic first raid and reward")
+-- A new player builds a real tower, recruits, and chooses when and where to deploy.
+local beginner=R.new(0)
+assert(R.lesson(beginner)=="tower")
+assert(not R.build(beginner,"tower",3,3))
+local x,y=R.guideSite(beginner)
+assert(R.build(beginner,"tower",x,y) and beginner.honey==1500)
+assert(R.lesson(beginner)=="demo" and not R.recruit(beginner))
+assert(not R.build(beginner,"tower",1,1))
+beginner.guideDemoSeen=true
+assert(R.lesson(beginner)=="train")
+for n=1,5 do assert(R.recruit(beginner) and beginner.guideDucks==math.min(n,4)) end
+assert(R.lesson(beginner)=="raid")
+local practice=assert(R.start(beginner,30))
+assert(practice.waiting and practice.ducks==4)
+assert(not R.step(practice,300) and practice.stars==0 and practice.ticks==0)
+assert(not R.deploy(practice,3,3,310) and not R.deploy(practice,7,1,310))
+assert(R.deploy(practice,6,3,310) and not R.deploy(practice,1,1,311))
+assert(practice.ends==355 and practice.spawnX==6 and practice.spawnY==3)
+for now=311,355 do if R.step(practice,now) then break end end
+assert(practice.stars==5)
+assert(R.finish(beginner,practice)==25)
+R.endGuide(beginner)
+assert(R.lesson(beginner)==nil)
+local count=#beginner.buildings
+R.replayGuide(beginner)
+assert(R.lesson(beginner)=="demo" and #beginner.buildings==count)
+R.endGuide(beginner)
+assert(R.lesson(beginner)==nil and beginner.gems==25)
+local saved=R.new(1)
+saved.medals=2
+assert(R.lesson(saved)==nil)
+saved.medals=0
+assert(R.build(saved,"tower",4,2) and R.lesson(saved)=="demo")
+print("PASS: tutorial placement, existing tower, capped recruits, deploy, replay, skip and veteran saves")
